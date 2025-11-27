@@ -1,0 +1,414 @@
+// File: package.json
+{
+  "name": "superbot-ui",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "framer-motion": "^10.12.16",
+    "pptxgenjs": "^3.9.0"
+  },
+  "devDependencies": {
+    "vite": "^5.0.0",
+    "tailwindcss": "^4.0.0",
+    "postcss": "^8.0.0",
+    "autoprefixer": "^10.0.0"
+  }
+}
+
+
+/* -------------------------------------------------------------------------- */
+/* ---------------------------- README / INSTRUCTIONS ----------------------- */
+/* -------------------------------------------------------------------------- */
+
+/*
+Project: SuperBot_UI_v1
+- Single-file React + helper components provided below.
+- TailwindCSS is used for styling (configure Tailwind per usual). The UI is black/orange.
+- The code contains front-end placeholders for generation features. To make them actually
+  produce images/videos/presentations you will need a backend service or external APIs
+  (OpenAI, image/video generation services, or server-side libraries like ffmpeg/pptxgenjs).
+
+How to run locally (quick):
+1) npm install
+2) npx tailwindcss init && configure tailwind in your project (or use the provided index.css)
+3) npm run start
+
+IMPORTANT: The front-end simulates fast responses and shows a percent progress bar; replace
+fetch placeholders with your real API endpoints in /server or your external services.
+*/
+
+
+/* -------------------------------------------------------------------------- */
+/* ------------------------------- src/App.jsx ------------------------------- */
+/* -------------------------------------------------------------------------- */
+
+import React, { useEffect, useRef, useState } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
+
+function CanvasBackground({ logoSrc }) {
+  // Renders animated 'cubes' that react to mouse movement.
+  const canvasRef = useRef(null)
+  const mouse = useRef({ x: -9999, y: -9999 })
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const ctx = canvas.getContext('2d')
+    let w = (canvas.width = window.innerWidth)
+    let h = (canvas.height = window.innerHeight)
+    const grid = []
+    const gap = 28 // distance between cubes
+
+    function initGrid() {
+      grid.length = 0
+      for (let x = 0; x < w; x += gap) {
+        for (let y = 0; y < h; y += gap) {
+          grid.push({ x: x + gap / 2, y: y + gap / 2, base: (Math.random() - 0.5) * 6 })
+        }
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, w, h)
+      for (const p of grid) {
+        const dx = mouse.current.x - p.x
+        const dy = mouse.current.y - p.y
+        const dist = Math.sqrt(dx * dx + dy * dy)
+        const effect = Math.max(0, 1 - dist / 200)
+        const size = 6 + p.base + effect * 28
+        // draw a rounded square to look like a cube's top
+        ctx.save()
+        ctx.translate(p.x, p.y)
+        ctx.beginPath()
+        ctx.fillStyle = `rgba(255,165,0,${0.06 + effect * 0.8})` // orange glow
+        ctx.fillRect(-size / 2, -size / 2, size, size)
+        ctx.restore()
+      }
+      requestAnimationFrame(draw)
+    }
+
+    function onResize() {
+      w = canvas.width = window.innerWidth
+      h = canvas.height = window.innerHeight
+      initGrid()
+    }
+
+    initGrid()
+    draw()
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  useEffect(() => {
+    function onMove(e) {
+      mouse.current.x = e.clientX
+      mouse.current.y = e.clientY
+    }
+    function onLeave() {
+      mouse.current.x = -9999
+      mouse.current.y = -9999
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseleave', onLeave)
+    return () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseleave', onLeave)
+    }
+  }, [])
+
+  return (
+    <canvas
+      ref={canvasRef}
+      className="fixed inset-0 -z-10 pointer-events-none"
+      style={{ background: 'linear-gradient(180deg,#000000, #070707)' }}
+    />
+  )
+}
+
+export default function App() {
+  const [logo, setLogo] = useState(null)
+  const [accounts, setAccounts] = useState([ { id: 1, name: 'Main' } ])
+  const [activeAccount, setActiveAccount] = useState(accounts[0].id)
+  const [search, setSearch] = useState('')
+  const [history, setHistory] = useState(() => JSON.parse(localStorage.getItem('sb_history') || '[]'))
+  const [plusOpen, setPlusOpen] = useState(false)
+  const [loadingProgress, setLoadingProgress] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [files, setFiles] = useState([])
+
+  useEffect(() => {
+    localStorage.setItem('sb_history', JSON.stringify(history))
+  }, [history])
+
+  function handleLogoUpload(e) {
+    const f = e.target.files && e.target.files[0]
+    if (!f) return
+    setLogo(URL.createObjectURL(f))
+  }
+
+  function addHistory(q) {
+    const newHist = [ { q, at: Date.now() }, ...history ].slice(0, 50)
+    setHistory(newHist)
+  }
+
+  function simulateAction(name = 'Processing', ms = 1500) {
+    // fast simulated progress for "нереальная" скорость
+    setBusy(true)
+    setLoadingProgress(2)
+    const start = Date.now()
+    const end = start + ms
+    const tick = () => {
+      const now = Date.now()
+      const p = Math.min(100, Math.round(((now - start) / (end - start)) * 100))
+      setLoadingProgress(p)
+      if (now < end) requestAnimationFrame(tick)
+      else {
+        setLoadingProgress(100)
+        setTimeout(() => {
+          setBusy(false)
+          setLoadingProgress(0)
+          alert(`${name} - готово (placeholder).`)
+        }, 250)
+      }
+    }
+    tick()
+  }
+
+  function onSearchSubmit(e) {
+    e.preventDefault()
+    if (!search.trim()) return
+    addHistory(search.trim())
+    simulateAction('Поиск в Google (placeholder)', 700)
+  }
+
+  function onAttachFiles(e) {
+    const list = Array.from(e.target.files)
+    setFiles(prev => [ ...list, ...prev ])
+  }
+
+  function handleGenerateImage() {
+    simulateAction('Генерация изображения', 1600)
+  }
+  function handleGenerateVideo() {
+    simulateAction('Генерация видео', 2500)
+  }
+  function handleGeneratePresentation() {
+    // simple client-side PPTX example using pptxgenjs if included
+    simulateAction('Генерация презентации .pptx', 1200)
+  }
+
+  function handleSupport() {
+    // open mail client
+    window.location.href = 'mailto:mishkir2013@gmail.com?subject=Support%20Request%20from%20SuperBot'
+  }
+
+  function addAccount() {
+    const id = Date.now()
+    setAccounts(a => [ { id, name: `Account ${a.length + 1}` }, ...a ])
+    setActiveAccount(id)
+  }
+
+  return (
+    <div className="min-h-screen text-neutral-100 font-sans">
+      <CanvasBackground logoSrc={logo} />
+
+      {/* Top bar */}
+      <header className="flex items-center justify-between px-6 py-4 backdrop-blur-md bg-black/30 border-b border-orange-700">
+        <div className="flex items-center gap-4">
+          <label className="flex items-center gap-3 cursor-pointer">
+            <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-orange-600 to-orange-400 flex items-center justify-center">
+              {logo ? <img src={logo} alt="logo" className="w-10 h-10 object-contain"/> : <span className="font-bold">UOTA</span>}
+            </div>
+            <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
+          </label>
+
+          <div>
+            <h1 className="text-xl font-extrabold">SuperBot</h1>
+            <div className="text-xs text-orange-300">by mitrsht</div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 bg-neutral-900/50 rounded p-1">
+            <select value={activeAccount} onChange={e => setActiveAccount(Number(e.target.value))} className="bg-transparent outline-none px-3 py-1">
+              {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+            <button onClick={addAccount} className="text-xs px-3 py-1 rounded bg-orange-600 hover:bg-orange-500">Новый аккаунт</button>
+            <button onClick={() => window.open('/auth/apple','_blank')} className="text-xs px-3 py-1 rounded bg-neutral-800 border border-orange-700">Вход через Apple</button>
+          </div>
+
+          <button onClick={handleSupport} className="px-4 py-2 rounded bg-orange-600">Поддержка</button>
+        </div>
+      </header>
+
+      {/* Main */}
+      <main className="p-6">
+        <section className="max-w-4xl mx-auto">
+
+          {/* Search bar */}
+          <form onSubmit={onSearchSubmit} className="flex items-center gap-3 bg-neutral-900/50 border border-orange-700 rounded p-2">
+            <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Поиск..." className="flex-1 bg-transparent outline-none px-3 py-2" />
+            <div className="relative">
+              <button type="button" onClick={()=>setPlusOpen(p=>!p)} className="w-10 h-10 rounded bg-orange-600 flex items-center justify-center">+</button>
+              <AnimatePresence>
+                {plusOpen && (
+                  <motion.div initial={{opacity:0, y:-6}} animate={{opacity:1, y:0}} exit={{opacity:0, y:-6}} className="absolute right-0 mt-2 w-48 bg-neutral-900/80 border border-orange-700 rounded shadow-lg p-2">
+                    <button onClick={handleGenerateImage} className="w-full text-left py-2">Генерация картинок</button>
+                    <button onClick={handleGenerateVideo} className="w-full text-left py-2">Генерация видео</button>
+                    <button onClick={handleGeneratePresentation} className="w-full text-left py-2">Генерация презентации</button>
+                    <button onClick={()=>{alert('Режим обучения (placeholder)'); setPlusOpen(false)}} className="w-full text-left py-2">Режим обучения</button>
+                    <button onClick={()=>{alert('Экспорт в Telegram (placeholder)'); setPlusOpen(false)}} className="w-full text-left py-2">Mini-app Telegram</button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+            <button type="submit" className="px-4 py-2 rounded bg-orange-600">Найти</button>
+          </form>
+
+          {/* Files and actions */}
+          <div className="mt-6 flex gap-4">
+            <label className="px-4 py-2 rounded bg-neutral-800 border border-orange-700 cursor-pointer">
+              Прикрепить файлы
+              <input type="file" multiple onChange={onAttachFiles} className="hidden" />
+            </label>
+
+            <button onClick={handleGenerateImage} className="px-4 py-2 rounded bg-orange-600">Генерация картинки</button>
+            <button onClick={handleGenerateVideo} className="px-4 py-2 rounded bg-orange-600">Генерация видео</button>
+            <button onClick={handleGeneratePresentation} className="px-4 py-2 rounded bg-orange-600">Генерация .pptx</button>
+          </div>
+
+          {/* Files list */}
+          <div className="mt-4 bg-neutral-900/40 p-3 rounded border border-orange-700">
+            <h3 className="font-semibold">Прикреплённые файлы</h3>
+            <ul className="mt-2 text-sm">
+              {files.length===0 ? <li className="text-orange-300">Нет файлов</li> : files.map((f,i)=> <li key={i}>{f.name}</li>)}
+            </ul>
+          </div>
+
+          {/* History */}
+          <div className="mt-4 bg-neutral-900/40 p-3 rounded border border-orange-700">
+            <h3 className="font-semibold">История поиска</h3>
+            <ul className="mt-2 text-sm">
+              {history.length===0 ? <li className="text-orange-300">Пусто</li> : history.map((h,idx)=> <li key={idx}>{new Date(h.at).toLocaleString()} — {h.q}</li>)}
+            </ul>
+          </div>
+
+          {/* Loading / progress */}
+          <div className="mt-6">
+            <div className="flex items-center gap-3">
+              <div className="w-full bg-neutral-800 rounded h-3 overflow-hidden">
+                <div style={{width: `${loadingProgress}%`}} className="h-full bg-gradient-to-r from-orange-600 to-orange-400" />
+              </div>
+              <div className="w-20 text-right text-sm">{loadingProgress}%</div>
+            </div>
+            <div className="mt-2 text-xs text-neutral-400">Ответы от SuperBot приходят моментально (симуляция). Для реальной генерации подключите бэкенд.</div>
+          </div>
+
+        </section>
+      </main>
+
+      <footer className="fixed bottom-4 left-1/2 -translate-x-1/2 bg-black/60 border border-orange-700 rounded px-4 py-2 text-sm">
+        <div>© SuperBot — by mitrsht</div>
+      </footer>
+    </div>
+  )
+}
+
+
+/* -------------------------------------------------------------------------- */
+/* ------------------------------- src/index.css ---------------------------- */
+/* -------------------------------------------------------------------------- */
+
+/* tailwind base - use your Tailwind setup; below is a minimal fallback */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  background: #000;
+  color: #fff;
+}
+
+
+/* -------------------------------------------------------------------------- */
+/* ------------------------------- server/index.js -------------------------- */
+/* -------------------------------------------------------------------------- */
+
+// Basic Node/Express skeleton showing where to wire generation APIs.
+// Implement real generation endpoints here using OpenAI, Stable Diffusion, ffmpeg, etc.
+
+/**
+const express = require('express')
+const app = express()
+app.use(express.json())
+
+// Example endpoint to generate image - replace with real implementation
+app.post('/api/generate-image', async (req, res) => {
+  // req.body.prompt
+  // call your image generation lib/service, return a URL or base64
+  res.json({ ok: true, url: '/placeholder-image.png' })
+})
+
+// Example endpoint for video generation
+app.post('/api/generate-video', async (req, res) => {
+  res.json({ ok: true, url: '/placeholder-video.mp4' })
+})
+
+app.listen(3001, ()=> console.log('API listening 3001'))
+*/
+
+
+/* -------------------------------------------------------------------------- */
+/* ------------------------------- UPDATE_2.0 -------------------------------- */
+/* -------------------------------------------------------------------------- */
+
+/*
+Planned Update 2.0 (what I added in code comments and what you can implement):
+- Real backend endpoints for image / video / pptx generation (Node/Express + ffmpeg + OpenAI or SD).
+- WebSocket for real-time incremental progress updates instead of simulated progress.
+- OAuth flows: Apple Sign In implementation (server-side) + account management.
+- Add audio TTS / voice chat support (WebRTC) for spoken answers.
+- Add a small Telegram bot that can open the mini-app and forward generation commands.
+- Add caching and fast LRU memory to return answers with millisecond latency for repeated prompts.
+
+Folder structure suggested:
+- /client (React app)
+- /server (Express + generation workers)
+- /workers (ffmpeg / image postprocessing)
+- /storage (S3 or local uploads)
+*/
+
+
+/* -------------------------------------------------------------------------- */
+/* ----------------------------- TWO-FOLDER CODE NOTE ------------------------ */
+/* -------------------------------------------------------------------------- */
+
+/*
+You asked for "код для этих двух папочек на картинке" — I included a minimal server/ folder
+and a client (src/) inside this single document. To split into two folders locally:
+
+/client -> all React + src files
+/server -> server/index.js and any worker scripts
+
+The server skeleton above (commented) is ready to be extracted to server/index.js.
+*/
+
+/* -------------------------------------------------------------------------- */
+/* ------------------------------ FINAL NOTES -------------------------------- */
+/* -------------------------------------------------------------------------- */
+
+/*
+- All "generation" features in this front-end are placeholders that simulate instant responses.
+  For production you must provide API keys and server-side logic (OpenAI, Stable Diffusion, ffmpeg).
+- The animated background uses a canvas grid of glowing squares to emulate "cubes" reacting to cursor.
+- The UOTA logo slot accepts any image via the top-left uploader.
+- Apple sign-in button opens a placeholder path; implement OAuth server-side to complete it.
+
+Если хочешь — могу дополнить эти файлы конкретной реализацией бэкенда (image/video generation,
+Apple OAuth) сразу в следующих правках. */
